@@ -1,7 +1,7 @@
 // Giriş, dosya yükleme ve kayıt ekleme için küçük Supabase istemcisi.
 const STORE = 'maltak-oturum';
 
-export function createClient({ url, key }) {
+export function createClient({ url, key, retryDelay = 1000 }) {
   let session = JSON.parse(localStorage.getItem(STORE) ?? 'null');
   const save = (s) => {
     session = s && { access: s.access_token, refresh: s.refresh_token, expires: Date.now() + s.expires_in * 1000 };
@@ -27,18 +27,31 @@ export function createClient({ url, key }) {
     return { Authorization: `Bearer ${session.access}` };
   }
 
+  // Yetkili hesapta da nadiren geçici 403 görülebiliyor; kalıcı saymadan önce iki kez daha denenir.
+  async function authed(run) {
+    for (let attempt = 1; ; attempt++) {
+      try { return await run(await auth()); }
+      catch (e) {
+        if (e.status !== 403) throw e;
+        console.warn(`Sunucu reddetti (${attempt}. deneme):`, e.message);
+        if (attempt === 3) throw e;
+        await new Promise((r) => setTimeout(r, attempt * retryDelay));
+      }
+    }
+  }
+
   return {
     signedIn: () => Boolean(session),
     signIn: (email, password) => grant('password', { email, password }),
     signOut: () => save(null),
     // Bağlantılar benzersiz olduğundan dosyalar uzun süre önbellekte tutulabilir.
-    upload: async (path, file, type) => post(`/storage/v1/object/katalog/${path}`, { ...await auth(), 'Content-Type': type, 'cache-control': 'max-age=31536000' }, file),
+    upload: (path, file, type) => authed((h) => post(`/storage/v1/object/katalog/${path}`, { ...h, 'Content-Type': type, 'cache-control': 'max-age=31536000' }, file)),
     async setTags(keys, tags) {
       const list = keys.map((k) => `"${k}"`).join(',');
-      const res = await post(`/rest/v1/products?storage_key=in.(${encodeURIComponent(list)})&select=storage_key`, { ...await auth(), 'Content-Type': 'application/json', Prefer: 'return=representation' }, JSON.stringify({ tags }), 'PATCH');
+      const res = await authed((h) => post(`/rest/v1/products?storage_key=in.(${encodeURIComponent(list)})&select=storage_key`, { ...h, 'Content-Type': 'application/json', Prefer: 'return=representation' }, JSON.stringify({ tags }), 'PATCH'));
       // Yetkisiz hesapta veritabanı hata vermez, hiçbir satırı değiştirmez.
       if ((await res.json()).length !== keys.length) throw fail(403);
     },
-    insert: async (row) => post('/rest/v1/products', { ...await auth(), 'Content-Type': 'application/json', Prefer: 'return=minimal' }, JSON.stringify(row)),
+    insert: (row) => authed((h) => post('/rest/v1/products', { ...h, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, JSON.stringify(row))),
   };
 }
