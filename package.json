@@ -1,0 +1,11 @@
+{
+  "name": "maltak-goruntu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sync": "node --env-file=.env.local scripts/sync-supabase.mjs"
+  }
+}
