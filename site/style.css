@@ -42,3 +42,10 @@ small{display:block;color:var(--muted)}
 .msg{margin:0 0 12px;white-space:pre-line}
 .msg:empty{display:none}
 dialog .actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Birden fazla fotoğrafı olan ürün: üst üste duran kart görünümü. */
+.pic{text-decoration:none}
+.group .pic{box-shadow:3px 3px 0 #fff,4px 4px 0 #87969e}
+.group .meta{color:var(--ink)}
+#product h2{margin:4px 0 10px;font-size:1.3rem;overflow-wrap:anywhere}
+.plain{min-height:38px;padding:7px 14px;background:#fff;border:1px solid #87969e;border-radius:4px}

@@ -1,3 +1,4 @@
+import { groupItems } from './group.js';
 import { slug } from './slug.js';
 import { createClient } from './supabase.js';
 
@@ -42,11 +43,16 @@ async function copy(button, href, label = 'Linki kopyala') {
   } catch { prompt('Linki kopyalayın:', href); }
 }
 
+const picture = (item) => {
+  if (item.kind === 'pdf') return 'PDF';
+  const img = el('img', { loading: 'lazy', decoding: 'async', alt: '', src: item.thumb ?? item.href });
+  if (item.thumb) img.onerror = () => { img.onerror = null; img.src = item.href; };
+  return img;
+};
+
 function card(item) {
-  const img = item.kind === 'pdf' ? 'PDF' : el('img', { loading: 'lazy', decoding: 'async', alt: '', src: item.thumb ?? item.href });
-  if (item.thumb && img.tagName) img.onerror = () => { img.onerror = null; img.src = item.href; };
   const text = el('button', { type: 'button', className: 'copy', textContent: 'Linki kopyala' });
-  const pic = el('button', { type: 'button', className: 'pic', title: 'Linki kopyala', ariaLabel: `${item.title}: linki kopyala` }, img);
+  const pic = el('button', { type: 'button', className: 'pic', title: 'Linki kopyala', ariaLabel: `${item.title}: linki kopyala` }, picture(item));
   pic.onclick = text.onclick = () => copy(text, item.href);
   const size = item.size < 1e6 ? `${Math.ceil(item.size / 1e3)} KB` : `${(item.size / 1e6).toLocaleString('tr', { maximumFractionDigits: 1 })} MB`;
   const type = item.storage_key.split('.').pop().toUpperCase().replace('JPEG', 'JPG');
@@ -54,13 +60,45 @@ function card(item) {
     el('div', { className: 'actions' }, text, el('a', { className: 'open', href: item.href, target: '_blank', rel: 'noopener', textContent: 'Aç' })));
 }
 
+const productUrl = (key) => { const u = new URL(location.pathname, location.origin); u.searchParams.set('urun', key); return u.href; };
+function go(url) { history.pushState(null, '', url); render(); scrollTo(0, 0); }
+// Yeni sekmede açma (Ctrl/orta tık) tarayıcıya bırakılır.
+const onGo = (url) => (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go(url); };
+
+function groupCard(group) {
+  const url = productUrl(group.key);
+  const text = el('button', { type: 'button', className: 'copy', textContent: 'Ürün linki' });
+  text.onclick = () => copy(text, url, 'Ürün linki');
+  const count = `${group.items.length} dosya`;
+  return el('li', { className: 'group' }, el('a', { className: 'pic', href: url, ariaLabel: `${group.title}, ${count}: aç`, onclick: onGo(url) }, picture(group.items[0])),
+    el('h2', { textContent: group.title, title: group.title }), el('p', { className: 'meta', textContent: count }),
+    el('div', { className: 'actions' }, text, el('a', { className: 'open', href: url, textContent: 'Aç', onclick: onGo(url) })));
+}
+
+const SITE = document.title;
 let items = [];
 let active = 'Tümü';
 function render() {
+  const groups = groupItems(items);
+  const key = new URLSearchParams(location.search).get('urun');
+  $('product').hidden = !key;
+  $('browse').hidden = Boolean(key);
+  if (key) {
+    const group = groups.find((g) => g.key === key);
+    document.title = group ? `${group.title} | ${SITE}` : SITE;
+    $('product-title').textContent = group?.title ?? 'Ürün bulunamadı';
+    $('copy-product').hidden = $('copy-all').hidden = !group;
+    $('copy-product').onclick = (e) => copy(e.currentTarget, productUrl(key), 'Ürün linkini kopyala');
+    $('copy-all').onclick = (e) => copy(e.currentTarget, group.items.map((i) => i.href).join('\n'), 'Tüm görsel linklerini kopyala');
+    $('grid').replaceChildren(...(group?.items ?? []).map(card));
+    $('status').textContent = group ? `${group.items.length} dosya. Linki kopyalamak için görsele tıklayın.` : 'Bu linkteki ürün kaldırılmış veya adı değişmiş olabilir.';
+    return;
+  }
+  document.title = SITE;
   const words = fold($('q').value).split(/\s+/).filter(Boolean);
-  const found = items.filter((i) => (active === 'Tümü' || i.category === active) && words.every((w) => fold(i.title).includes(w)));
-  $('grid').replaceChildren(...found.map(card));
-  $('status').textContent = found.length ? `${found.length} dosya. Linki kopyalamak için görsele tıklayın.` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
+  const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && words.every((w) => g.items.some((i) => fold(i.title).includes(w))));
+  $('grid').replaceChildren(...found.map((g) => (g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
+  $('status').textContent = found.length ? `${found.length} ürün. Linki kopyalamak için görsele tıklayın.` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
   $('cats').replaceChildren(...['Tümü', ...new Set(items.map((i) => i.category))].map((name) => {
     const b = el('button', { type: 'button', textContent: name, ariaPressed: String(name === active) });
     b.onclick = () => { active = name; render(); };
@@ -148,6 +186,8 @@ try {
   const config = await getJson('config.json');
   items = await load(config);
   $('q').oninput = render;
+  $('back').onclick = onGo(location.pathname);
+  addEventListener('popstate', render);
   render();
   if (config.url && config.key) setupUpload(config);
 } catch (e) {
