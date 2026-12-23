@@ -3,16 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Maltak Görsel Kataloğu</title>
-<meta name="description" content="Ürün görselleri, logolar ve PDF kataloglar">
+<title>Maltak Görsel Kütüphanesi</title>
+<meta name="description" content="Görseli bul, linkini kopyala">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="preload" href="config.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="slug.js">
+<link rel="modulepreload" href="supabase.js">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
-  <div class="top"><h1>Maltak Görsel Kataloğu</h1><button id="open-upload" class="primary" type="button" hidden>Görsel yükle</button></div>
-  <input id="q" type="search" placeholder="Ürün adı veya kodu ara" aria-label="Katalogda ara">
+  <div class="top"><h1>Maltak Görsel Kütüphanesi</h1><button id="open-upload" class="primary" type="button" hidden>Görsel yükle</button></div>
+  <input id="q" type="search" placeholder="Ara" aria-label="Katalogda ara">
   <nav id="cats" aria-label="Kategoriler"></nav>
 </header>
 <main>

@@ -11,11 +11,24 @@ const getJson = async (url, options) => {
 const encode = (p) => p.split('/').map(encodeURIComponent).join('/');
 const fold = (s) => s.toLocaleLowerCase('tr').replaceAll('ı', 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 
+// Listede asıl dosya yerine gösterilen küçük önizleme. Bulunamazsa asıl görsel yüklenir.
+const thumbKey = (key) => `yukleme/kucuk/${key.replaceAll('/', '-')}.webp`;
+const publicUrl = (url, key) => `${url}/storage/v1/object/public/katalog/${encode(key)}`;
+const withLinks = (url, r) => ({ ...r, href: publicUrl(url, r.storage_key), thumb: publicUrl(url, thumbKey(r.storage_key)) });
+
+async function makeThumb(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height));
+  const canvas = el('canvas', { width: Math.max(1, Math.round(bitmap.width * scale)), height: Math.max(1, Math.round(bitmap.height * scale)) });
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('önizleme'))), 'image/webp', 0.8));
+}
+
 async function load({ url, key }) {
   if (url && key) {
     try {
       const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
-      if (rows.length) return rows.map((r) => ({ ...r, href: `${url}/storage/v1/object/public/katalog/${encode(r.storage_key)}` }));
+      if (rows.length) return rows.map((r) => withLinks(url, r));
     } catch (e) { console.warn('Supabase okunamadı, yerel liste kullanılıyor.', e); }
   }
   return (await getJson('catalog.json')).map((r) => ({ ...r, href: new URL(encode(r.path), document.baseURI).href }));
@@ -30,16 +43,15 @@ async function copy(button, href, label = 'Linki kopyala') {
 }
 
 function card(item) {
-  const link = { href: item.href, target: '_blank', rel: 'noopener' };
-  const pic = el('a', { ...link, className: 'pic', ariaLabel: `${item.title} dosyasını aç` },
-    item.kind === 'pdf' ? 'PDF' : el('img', { loading: 'lazy', alt: item.title, src: item.href }));
-  const btn = el('button', { type: 'button', className: 'copy', textContent: 'Linki kopyala' });
-  btn.onclick = () => copy(btn, item.href);
+  const img = item.kind === 'pdf' ? 'PDF' : el('img', { loading: 'lazy', decoding: 'async', alt: '', src: item.thumb ?? item.href });
+  if (item.thumb && img.tagName) img.onerror = () => { img.onerror = null; img.src = item.href; };
+  const text = el('button', { type: 'button', className: 'copy', textContent: 'Linki kopyala' });
+  const pic = el('button', { type: 'button', className: 'pic', title: 'Linki kopyala', ariaLabel: `${item.title}: linki kopyala` }, img);
+  pic.onclick = text.onclick = () => copy(text, item.href);
   const size = item.size < 1e6 ? `${Math.ceil(item.size / 1e3)} KB` : `${(item.size / 1e6).toLocaleString('tr', { maximumFractionDigits: 1 })} MB`;
   const type = item.storage_key.split('.').pop().toUpperCase().replace('JPEG', 'JPG');
-  return el('li', {}, pic, el('div', { className: 'body' },
-    el('h2', { textContent: item.title, title: item.title }), el('p', { className: 'meta', textContent: `${item.category}, ${type}, ${size}` }),
-    el('div', { className: 'actions' }, btn, el('a', { ...link, className: 'open', textContent: 'Aç' }))));
+  return el('li', {}, pic, el('h2', { textContent: item.title, title: item.title }), el('p', { className: 'meta', textContent: `${type}, ${size}` }),
+    el('div', { className: 'actions' }, text, el('a', { className: 'open', href: item.href, target: '_blank', rel: 'noopener', textContent: 'Aç' })));
 }
 
 let items = [];
@@ -48,7 +60,7 @@ function render() {
   const words = fold($('q').value).split(/\s+/).filter(Boolean);
   const found = items.filter((i) => (active === 'Tümü' || i.category === active) && words.every((w) => fold(i.title).includes(w)));
   $('grid').replaceChildren(...found.map(card));
-  $('status').textContent = found.length ? `${found.length} dosya` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
+  $('status').textContent = found.length ? `${found.length} dosya. Linki kopyalamak için görsele tıklayın.` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
   $('cats').replaceChildren(...['Tümü', ...new Set(items.map((i) => i.category))].map((name) => {
     const b = el('button', { type: 'button', textContent: name, ariaPressed: String(name === active) });
     b.onclick = () => { active = name; render(); };
@@ -98,8 +110,12 @@ function setupUpload(config) {
     const storage_key = `yukleme/${slug(title).slice(0, 80) || 'dosya'}-${id}.${ext}`;
     const row = { path: storage_key, title, category: $('category').value, kind: ext === 'pdf' ? 'pdf' : 'image', size: file.size, storage_key };
     await api.upload(storage_key, file, TYPES[ext]);
+    if (row.kind === 'image') {
+      // Önizleme yalnızca hız içindir; oluşturulamazsa yükleme yine tamamlanır.
+      try { const thumb = await makeThumb(file); await api.upload(thumbKey(storage_key), thumb, thumb.type); } catch (e) { console.warn(e); }
+    }
     await api.insert(row);
-    return { ...row, href: `${config.url}/storage/v1/object/public/katalog/${storage_key}` };
+    return withLinks(config.url, row);
   }
 
   $('upload-form').onsubmit = async (e) => {
@@ -136,5 +152,5 @@ try {
   if (config.url && config.key) setupUpload(config);
 } catch (e) {
   console.error(e);
-  $('status').textContent = 'Katalog yüklenemedi. Sayfayı yenileyin.';
+  $('status').textContent = 'Kütüphane yüklenemedi. Sayfayı yenileyin.';
 }

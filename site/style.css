@@ -1,49 +1,44 @@
-:root{--ink:#17242d;--muted:#5a6972;--line:#d5dde1;--bg:#f1f4f5;--card:#fff;--accent:#0b5c7a}
+:root{--ink:#17242d;--muted:#5a6972;--line:#d5dde1;--accent:#0b5c7a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
-header,main{max-width:1240px;margin:auto;padding:0 20px}
-header{padding-top:32px}
-h1{margin:0 0 18px;font-size:1.8rem;letter-spacing:-.02em}
-input{width:100%;padding:13px 16px;font:inherit;color:inherit;background:var(--card);border:1px solid #87969e;border-radius:6px}
-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-button,.open{font:inherit;font-size:.9rem;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
-button:hover,.open:hover{border-color:var(--accent)}
-nav button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
-:focus-visible{outline:3px solid #48a5c7;outline-offset:2px}
-#status{color:var(--muted);margin:20px 0 12px}
-#grid{list-style:none;margin:0;padding:0 0 48px;display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
-li{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.pic{display:grid;place-items:center;height:200px;padding:14px;border-bottom:1px solid var(--line);color:var(--accent);font-size:1.6rem;font-weight:700;text-decoration:none}
-.pic img{width:100%;height:100%;min-height:0;object-fit:contain}
-.body{display:flex;flex-direction:column;flex:1;padding:14px}
-h2{margin:0 0 4px;font-size:1rem;font-weight:600;overflow-wrap:anywhere}
-.meta{margin:0 0 14px;color:var(--muted);font-size:.85rem}
-.actions{display:flex;gap:8px;margin-top:auto}
-.copy{flex:1;background:var(--accent);border-color:var(--accent);color:#fff}
 [hidden]{display:none!important}
-.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
-.top h1{margin:0}
-.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+header,main{padding:0 16px}
+header{padding-top:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+h1{margin:0;font-size:1.15rem}
+input,select,textarea{width:100%;padding:9px 11px;font:inherit;color:inherit;background:#fff;border:1px solid #87969e;border-radius:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary,dialog .actions button{min-height:38px;padding:7px 14px;background:#fff;border:1px solid #87969e;border-radius:4px}
+.primary,dialog .actions .primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.6;cursor:default}
-dialog{width:min(560px,calc(100% - 32px));padding:24px;border:1px solid var(--line);border-radius:8px;color:var(--ink)}
-dialog::backdrop{background:#17242d99}
-dialog h2{font-size:1.25rem;margin-bottom:16px}
-dialog label{display:block;margin-bottom:14px;font-size:.92rem}
-dialog input,select,textarea{width:100%;margin-top:6px;padding:10px;font:inherit;color:inherit;background:#fff;border:1px solid #87969e;border-radius:6px}
-textarea{font-size:.82rem;resize:vertical}
-small{display:block;color:var(--muted)}
-.drop{padding:18px;border:2px dashed #87969e;border-radius:8px}
-.drop.over{border-color:var(--accent);background:#e8f2f6}
-.msg{margin:0 0 14px;white-space:pre-line}
-.msg:empty{display:none}
-dialog .actions{flex-wrap:wrap}
+nav{display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:6px}
+nav button{min-height:36px;padding:4px 0;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted)}
+nav button[aria-pressed=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+#status{margin:8px 0;color:var(--muted);font-size:.85rem}
+
 /* Geniş ekranda satır başına 10 görsel; dar ekranda sığdığı kadar. */
-header,main{max-width:none;padding-left:16px;padding-right:16px}
-#grid{gap:10px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+#grid{list-style:none;margin:0;padding:0 0 32px;display:grid;gap:18px 10px;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
 @media (min-width:1200px){#grid{grid-template-columns:repeat(10,minmax(0,1fr))}}
-#grid .pic{height:130px;padding:8px}
-#grid .body{padding:10px}
-#grid h2{font-size:.85rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-#grid .meta{font-size:.75rem;margin-bottom:10px}
-#grid .actions{flex-wrap:wrap;gap:6px}
-#grid .actions>*{flex:1 0 auto;min-height:36px;padding:7px 8px;font-size:.78rem;text-align:center}
+li{min-width:0;font-size:.8rem}
+.pic{display:grid;place-items:center;width:100%;height:110px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:1.1rem;font-weight:600}
+.pic:hover{border-color:var(--accent)}
+.pic img{width:100%;height:100%;min-height:0;object-fit:contain}
+#grid h2{margin:5px 0 0;font-size:inherit;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{margin:0;color:var(--muted)}
+#grid .actions{display:flex;justify-content:space-between;gap:8px}
+.copy,.open{min-height:28px;padding:4px 0;border:0;background:none;color:var(--accent);text-decoration:none;white-space:nowrap}
+.copy:hover,.open:hover{text-decoration:underline}
+
+dialog{width:min(520px,calc(100% - 32px));padding:20px;border:1px solid var(--line);border-radius:6px;color:var(--ink)}
+dialog::backdrop{background:#17242d80}
+dialog h2{margin:0 0 14px;font-size:1.1rem}
+dialog label{display:block;margin-bottom:12px}
+dialog input,select,textarea{margin-top:4px}
+textarea{font-size:.8rem;resize:vertical}
+small{display:block;color:var(--muted)}
+.drop{padding:14px;border:1px dashed #87969e;border-radius:4px}
+.drop.over{border-color:var(--accent);background:#e8f2f6}
+.msg{margin:0 0 12px;white-space:pre-line}
+.msg:empty{display:none}
+dialog .actions{display:flex;flex-wrap:wrap;gap:8px}
