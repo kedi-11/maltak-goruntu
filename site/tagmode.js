@@ -25,7 +25,7 @@ export function createTagMode({ api, getItems, render, picture, productUrl, onSi
   function save(members, tags) {
     const id = members[0].storage_key;
     for (const i of members) i.tags = tags;
-    const job = (saves.get(id) ?? Promise.resolve()).then(() => api.setTags(members.map((i) => i.storage_key), tags));
+    const job = (saves.get(id) ?? Promise.resolve()).then(() => api.update(members.map((i) => i.storage_key), { tags }));
     saves.set(id, job.catch(() => {}));
     return job;
   }

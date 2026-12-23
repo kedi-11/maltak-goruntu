@@ -71,6 +71,10 @@
 <dialog id="tag-dialog" aria-labelledby="tag-title">
   <form id="tag-form">
     <h2 id="tag-title"></h2>
+    <div id="single-fields">
+      <label>Ad <input id="edit-name" maxlength="200" required autocomplete="off"></label>
+      <label>Fotoğrafı değiştir <input id="edit-file" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf"><small>Görsel linki aynı kalır. Eski fotoğraf silinir.</small></label>
+    </div>
     <label>Etiketler <input id="edit-tags" autocomplete="off" placeholder="konsol, metal, galvaniz kaplı"><small>Virgülle ayırın.</small></label>
     <div id="edit-suggest" class="tags" role="group" aria-label="Kayıtlı etiketler"></div>
     <p class="msg" role="alert"></p>

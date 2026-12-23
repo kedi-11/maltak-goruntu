@@ -29,14 +29,19 @@ export function createClient({ url, key, retryDelay = 1000 }) {
     return { Authorization: `Bearer ${session.access}` };
   }
 
-  // Yetkili hesapta da nadiren geçici 403 görülebiliyor; kalıcı saymadan önce iki kez daha denenir.
+  // Bağlantı kopması, sunucu hatası ve nadir görülen geçici 403 kalıcı sayılmadan önce iki kez daha denenir.
   async function authed(run) {
+    let lost = false;
     for (let attempt = 1; ; attempt++) {
       try { return await run(await auth()); }
       catch (e) {
-        if (e.status !== 403) throw e;
-        console.warn(`Sunucu reddetti (${attempt}. deneme):`, e.message);
-        if (attempt === 3) throw e;
+        // Önceki deneme ulaşmış ama yanıtı kaybolmuşsa kayıt zaten oluşmuştur.
+        if (lost && e.status === 409) return null;
+        const dropped = e instanceof TypeError || e.status >= 500;
+        lost ||= dropped;
+        if (!dropped && e.status !== 403) throw e;
+        console.warn(`İstek başarısız (${attempt}. deneme):`, e.message);
+        if (attempt === 3) throw dropped ? fail(e.status ?? 'offline', e.message) : e;
         await new Promise((r) => setTimeout(r, attempt * retryDelay));
       }
     }
@@ -46,11 +51,13 @@ export function createClient({ url, key, retryDelay = 1000 }) {
     signedIn: () => Boolean(session),
     signIn: (email, password) => grant('password', { email, password }),
     signOut: () => save(null),
-    // Bağlantılar benzersiz olduğundan dosyalar uzun süre önbellekte tutulabilir.
-    upload: (path, file, type) => authed((h) => post(`/storage/v1/object/katalog/${path}`, { ...h, 'Content-Type': type, 'cache-control': 'max-age=31536000' }, file)),
-    async setTags(keys, tags) {
+    // Fotoğraf aynı linkte değiştirilebildiği için önbellek kısa tutulur.
+    upload: (path, file, type, { replace = false } = {}) => authed((h) => post(`/storage/v1/object/katalog/${path}`, { ...h, 'Content-Type': type, 'cache-control': 'max-age=300' }, file, replace ? 'PUT' : 'POST')),
+    // Önizleme adresi sürüm bilgisi taşıdığından uzun süre önbellekte kalabilir.
+    uploadThumb: (path, file) => authed((h) => post(`/storage/v1/object/katalog/${path}`, { ...h, 'Content-Type': file.type, 'cache-control': 'max-age=31536000', 'x-upsert': 'true' }, file)),
+    async update(keys, changes) {
       const list = keys.map((k) => `"${k}"`).join(',');
-      const res = await authed((h) => post(`/rest/v1/products?storage_key=in.(${encodeURIComponent(list)})&select=storage_key`, { ...h, 'Content-Type': 'application/json', Prefer: 'return=representation' }, JSON.stringify({ tags }), 'PATCH'));
+      const res = await authed((h) => post(`/rest/v1/products?storage_key=in.(${encodeURIComponent(list)})&select=storage_key`, { ...h, 'Content-Type': 'application/json', Prefer: 'return=representation' }, JSON.stringify(changes), 'PATCH'));
       // Yetkisiz hesapta veritabanı hata vermez, hiçbir satırı değiştirmez.
       if ((await res.json()).length !== keys.length) throw fail(403);
     },

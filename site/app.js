@@ -15,7 +15,7 @@ const encode = (p) => p.split('/').map(encodeURIComponent).join('/');
 // Listede asıl dosya yerine gösterilen küçük önizleme. Bulunamazsa asıl görsel yüklenir.
 const thumbKey = (key) => `yukleme/kucuk/${key.replaceAll('/', '-')}.webp`;
 const publicUrl = (url, key) => `${url}/storage/v1/object/public/katalog/${encode(key)}`;
-const withLinks = (url, r) => ({ ...r, href: publicUrl(url, r.storage_key), thumb: publicUrl(url, thumbKey(r.storage_key)) });
+const withLinks = (url, r) => ({ ...r, href: publicUrl(url, r.storage_key), thumb: publicUrl(url, thumbKey(r.storage_key)) + (r.updated_at ? `?v=${Date.parse(r.updated_at)}` : '') });
 
 async function makeThumb(file) {
   const bitmap = await createImageBitmap(file);
@@ -25,10 +25,26 @@ async function makeThumb(file) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('önizleme'))), 'image/webp', 0.8));
 }
 
+// Yeni fotoğrafı eski linkin uzantısına uygun biçime getirir.
+async function matchFormat(file, key) {
+  const want = TYPES[key.split('.').pop()];
+  const have = TYPES[file.name.split('.').pop().toLowerCase()];
+  if (have === want) return file;
+  if (!have || [have, want].includes('application/pdf') || want === 'image/gif') throw new Error(`Bu linkin dosyası ${want.split('/')[1].toUpperCase()}. Yerine aynı türde bir dosya seçin.`);
+  const bitmap = await createImageBitmap(file);
+  const canvas = el('canvas', { width: bitmap.width, height: bitmap.height });
+  const ctx = canvas.getContext('2d');
+  if (want === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  ctx.drawImage(bitmap, 0, 0);
+  const blob = await new Promise((r) => canvas.toBlob(r, want, 0.92));
+  if (blob?.type !== want) throw new Error('Fotoğraf dönüştürülemedi. Aynı türde bir dosya seçin.');
+  return blob;
+}
+
 async function load({ url, key }) {
   if (url && key) {
     try {
-      const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
+      const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags,updated_at&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
       if (rows.length) return rows.map((r) => withLinks(url, r));
     } catch (e) { console.warn('Supabase okunamadı, yerel liste kullanılıyor.', e); }
   }
@@ -56,7 +72,7 @@ let editTags = () => {};
 let mode = { on: false, draw() {} };
 function meta(text, title, members) {
   const p = el('p', { className: 'meta' }, el('span', { textContent: text }));
-  if (api?.signedIn()) p.append(el('button', { type: 'button', className: 'copy', textContent: 'Etiketle', ariaLabel: `${title}: etiketle`, onclick: () => editTags(title, members) }));
+  if (api?.signedIn()) p.append(el('button', { type: 'button', className: 'copy', textContent: members.length > 1 ? 'Etiketle' : 'Düzenle', ariaLabel: `${title}: düzenle`, onclick: () => editTags(title, members) }));
   return p;
 }
 
@@ -155,7 +171,12 @@ function setupUpload(config) {
 
   const dialog = $('tag-dialog');
   editTags = (title, members) => {
-    $('tag-title').textContent = title;
+    const single = members.length === 1 ? members[0] : null;
+    $('tag-title').textContent = single ? 'Düzenle' : title;
+    $('single-fields').hidden = !single;
+    $('edit-name').value = title;
+    $('edit-name').disabled = !single;
+    $('edit-file').value = '';
     $('edit-tags').value = [...new Set(members.flatMap((i) => i.tags ?? []))].join(', ');
     say(dialog, '');
     suggest($('edit-tags'), $('edit-suggest'));
@@ -166,12 +187,26 @@ function setupUpload(config) {
       const tags = parseTags($('edit-tags').value, allTags(items));
       button.disabled = true;
       try {
-        await api.setTags(members.map((i) => i.storage_key), tags);
-        for (const i of members) i.tags = tags;
+        const changes = { tags };
+        if (single) {
+          changes.title = $('edit-name').value.trim().replace(/\s+/g, ' ');
+          if (!changes.title) throw new Error('Ad boş olamaz.');
+          const [file] = $('edit-file').files;
+          if (file) {
+            const photo = await matchFormat(file, single.storage_key);
+            if (photo.size > MAX) throw new Error('Dosya 20 MB sınırını aşıyor.');
+            say(dialog, 'Fotoğraf yükleniyor…');
+            await api.upload(single.storage_key, photo, TYPES[single.storage_key.split('.').pop()], { replace: true });
+            Object.assign(changes, { size: photo.size, updated_at: new Date().toISOString() });
+            if (single.kind === 'image') await api.uploadThumb(thumbKey(single.storage_key), await makeThumb(photo));
+          }
+        }
+        await api.update(members.map((i) => i.storage_key), changes);
+        for (const i of members) Object.assign(i, withLinks(config.url, { ...i, ...changes }));
         dialog.close(); render();
       } catch (err) {
         if (err.status === 'signed-out') { dialog.close(); render(); show(); say(login, 'Oturum süresi doldu. Yeniden giriş yapın.'); }
-        else say(dialog, err.status === 403 ? 'Bu hesabın etiketleme yetkisi yok.' : 'Kaydedilemedi. Yeniden deneyin.');
+        else say(dialog, err.status === 403 ? 'Bu hesabın düzenleme yetkisi yok.' : err.status || err instanceof TypeError ? 'Kaydedilemedi. Yeniden deneyin.' : err.message);
       }
       button.disabled = false;
     };
@@ -208,7 +243,7 @@ function setupUpload(config) {
     await api.upload(storage_key, file, TYPES[ext]);
     if (row.kind === 'image') {
       // Önizleme yalnızca hız içindir; oluşturulamazsa yükleme yine tamamlanır.
-      try { const thumb = await makeThumb(file); await api.upload(thumbKey(storage_key), thumb, thumb.type); } catch (e) { console.warn(e); }
+      try { const thumb = await makeThumb(file); await api.uploadThumb(thumbKey(storage_key), thumb); } catch (e) { console.warn(e); }
     }
     await api.insert(row);
     return withLinks(config.url, row);
