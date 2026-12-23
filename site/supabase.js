@@ -1,0 +1,38 @@
+// Giriş, dosya yükleme ve kayıt ekleme için küçük Supabase istemcisi.
+const STORE = 'maltak-oturum';
+
+export function createClient({ url, key }) {
+  let session = JSON.parse(localStorage.getItem(STORE) ?? 'null');
+  const save = (s) => {
+    session = s && { access: s.access_token, refresh: s.refresh_token, expires: Date.now() + s.expires_in * 1000 };
+    if (session) localStorage.setItem(STORE, JSON.stringify(session)); else localStorage.removeItem(STORE);
+  };
+  const fail = (status, message = '') => Object.assign(new Error(message), { status });
+
+  async function post(path, headers, body) {
+    const res = await fetch(url + path, { method: 'POST', headers: { apikey: key, ...headers }, body });
+    if (res.ok) return res;
+    const info = await res.json().catch(() => ({}));
+    // Storage yetki hatasını 400 koduyla, gerçek kodu gövdede döndürür.
+    throw fail(Number(info.statusCode) || res.status, info.message);
+  }
+  const grant = async (type, body) => save(await (await post(`/auth/v1/token?grant_type=${type}`, { 'Content-Type': 'application/json' }, JSON.stringify(body))).json());
+
+  async function auth() {
+    if (session && session.expires < Date.now() + 60000) {
+      try { await grant('refresh_token', { refresh_token: session.refresh }); }
+      catch (e) { if (e.status >= 400 && e.status < 500) save(null); else throw e; }
+    }
+    if (!session) throw fail('signed-out');
+    return { Authorization: `Bearer ${session.access}` };
+  }
+
+  return {
+    signedIn: () => Boolean(session),
+    signIn: (email, password) => grant('password', { email, password }),
+    signOut: () => save(null),
+    // Bağlantılar benzersiz olduğundan dosyalar uzun süre önbellekte tutulabilir.
+    upload: async (path, file, type) => post(`/storage/v1/object/katalog/${path}`, { ...await auth(), 'Content-Type': type, 'cache-control': 'max-age=31536000' }, file),
+    insert: async (row) => post('/rest/v1/products', { ...await auth(), 'Content-Type': 'application/json', Prefer: 'return=minimal' }, JSON.stringify(row)),
+  };
+}

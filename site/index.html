@@ -11,7 +11,7 @@
 </head>
 <body>
 <header>
-  <h1>Maltak Görsel Kataloğu</h1>
+  <div class="top"><h1>Maltak Görsel Kataloğu</h1><button id="open-upload" class="primary" type="button" hidden>Görsel yükle</button></div>
   <input id="q" type="search" placeholder="Ürün adı veya kodu ara" aria-label="Katalogda ara">
   <nav id="cats" aria-label="Kategoriler"></nav>
 </header>
@@ -19,5 +19,26 @@
   <p id="status" role="status">Yükleniyor…</p>
   <ul id="grid"></ul>
 </main>
+<dialog id="login" aria-labelledby="login-title">
+  <form id="login-form">
+    <h2 id="login-title">Yüklemek için giriş yapın</h2>
+    <label>E-posta <input name="email" type="email" autocomplete="username" required></label>
+    <label>Şifre <input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="msg" role="alert"></p>
+    <div class="actions"><button class="primary">Giriş yap</button><button type="button" data-close>Vazgeç</button></div>
+  </form>
+</dialog>
+<dialog id="upload" aria-labelledby="upload-title">
+  <form id="upload-form">
+    <h2 id="upload-title">Görsel yükle</h2>
+    <label class="drop">Dosyaları seçin veya buraya sürükleyin
+      <small>PNG, JPG, GIF, WebP veya PDF. Dosya başına en fazla 20 MB.</small>
+      <input id="files" type="file" multiple required accept=".png,.jpg,.jpeg,.gif,.webp,.pdf"></label>
+    <label>Kategori <select id="category"><option>Ürün görselleri</option><option>Elektrik ürünleri</option><option>Logolar</option><option>PDF kataloglar</option></select></label>
+    <p class="msg" role="status"></p>
+    <label id="links-box" hidden>Linkler <textarea id="links" rows="4" readonly></textarea></label>
+    <div class="actions"><button class="primary">Yükle</button><button id="copy-links" type="button" hidden>Linkleri kopyala</button><button type="button" data-close>Kapat</button><button id="logout" type="button">Çıkış yap</button></div>
+  </form>
+</dialog>
 </body>
 </html>
