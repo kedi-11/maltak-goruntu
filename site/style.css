@@ -37,3 +37,13 @@ small{display:block;color:var(--muted)}
 .msg{margin:0 0 14px;white-space:pre-line}
 .msg:empty{display:none}
 dialog .actions{flex-wrap:wrap}
+/* Geniş ekranda satır başına 10 görsel; dar ekranda sığdığı kadar. */
+header,main{max-width:none;padding-left:16px;padding-right:16px}
+#grid{gap:10px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+@media (min-width:1200px){#grid{grid-template-columns:repeat(10,minmax(0,1fr))}}
+#grid .pic{height:130px;padding:8px}
+#grid .body{padding:10px}
+#grid h2{font-size:.85rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#grid .meta{font-size:.75rem;margin-bottom:10px}
+#grid .actions{flex-wrap:wrap;gap:6px}
+#grid .actions>*{flex:1 0 auto;min-height:36px;padding:7px 8px;font-size:.78rem;text-align:center}
