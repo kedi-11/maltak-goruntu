@@ -18,9 +18,11 @@ export function createClient({ url, key, retryDelay = 1000 }) {
   }
   const grant = async (type, body) => save(await (await post(`/auth/v1/token?grant_type=${type}`, { 'Content-Type': 'application/json' }, JSON.stringify(body))).json());
 
+  let refreshing = null; // aynı anda birden çok istek oturumu yalnızca bir kez yeniler
   async function auth() {
     if (session && session.expires < Date.now() + 60000) {
-      try { await grant('refresh_token', { refresh_token: session.refresh }); }
+      refreshing ??= grant('refresh_token', { refresh_token: session.refresh }).finally(() => { refreshing = null; });
+      try { await refreshing; }
       catch (e) { if (e.status >= 400 && e.status < 500) save(null); else throw e; }
     }
     if (!session) throw fail('signed-out');

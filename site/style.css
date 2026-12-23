@@ -56,3 +56,15 @@ dialog .actions{display:flex;flex-wrap:wrap;gap:8px}
 .tags button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:#fff}
 dialog .tags{margin:0 0 12px;max-height:110px;overflow:auto}
 .meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:8px}
+
+.buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#mode-bar{position:sticky;top:0;z-index:1;margin-top:10px;padding:10px 16px;background:#e8f2f6;border-block:1px solid var(--accent)}
+#mode-note{margin:0}
+#mode-tags{max-height:104px;overflow:auto}
+#mode-tags button{cursor:grab}
+#new-tag{display:flex;gap:6px}
+#new-tag input{width:150px}
+.check{display:flex;align-items:center;gap:6px;min-height:38px}
+.check input{width:auto}
+.card-tags{margin:2px 0 0;color:var(--muted);overflow-wrap:anywhere}
+li.over .pic{outline:2px solid var(--accent)}

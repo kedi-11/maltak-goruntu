@@ -1,10 +1,10 @@
+import { $, el, pool } from './dom.js';
 import { groupItems } from './group.js';
 import { slug } from './slug.js';
 import { createClient } from './supabase.js';
+import { createTagMode } from './tagmode.js';
 import { allTags, matches, parseTags } from './tags.js';
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const getJson = async (url, options) => {
   const res = await fetch(url, options);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -53,6 +53,7 @@ const picture = (item) => {
 // Giriş yapan kullanıcıya görünen etiket düzenleme düğmesi.
 let api = null;
 let editTags = () => {};
+let mode = { on: false, draw() {} };
 function meta(text, title, members) {
   const p = el('p', { className: 'meta' }, el('span', { textContent: text }));
   if (api?.signedIn()) p.append(el('button', { type: 'button', className: 'copy', textContent: 'Etiketle', ariaLabel: `${title}: etiketle`, onclick: () => editTags(title, members) }));
@@ -88,6 +89,7 @@ const SITE = document.title;
 let items = [];
 let active = 'Tümü';
 function render() {
+  mode.draw();
   const groups = groupItems(items);
   const key = new URLSearchParams(location.search).get('urun');
   $('product').hidden = !key;
@@ -99,14 +101,15 @@ function render() {
     $('copy-product').hidden = $('copy-all').hidden = !group;
     $('copy-product').onclick = (e) => copy(e.currentTarget, productUrl(key), 'Ürün linkini kopyala');
     $('copy-all').onclick = (e) => copy(e.currentTarget, group.items.map((i) => i.href).join('\n'), 'Tüm görsel linklerini kopyala');
-    $('grid').replaceChildren(...(group?.items ?? []).map(card));
-    $('status').textContent = group ? `${group.items.length} dosya. Linki kopyalamak için görsele tıklayın.` : 'Bu linkteki ürün kaldırılmış veya adı değişmiş olabilir.';
+    $('grid').replaceChildren(...(group?.items ?? []).map((i) => (mode.on ? mode.card(i.title, [i]) : card(i))));
+    $('status').textContent = group ? `${group.items.length} dosya.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : 'Bu linkteki ürün kaldırılmış veya adı değişmiş olabilir.';
     return;
   }
   document.title = SITE;
-  const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && matches(g.items, $('q').value));
-  $('grid').replaceChildren(...found.map((g) => (g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
-  $('status').textContent = found.length ? `${found.length} ürün. Linki kopyalamak için görsele tıklayın.` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
+  const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && matches(g.items, $('q').value) && (!mode.on || mode.shows(g.items)));
+  $('grid').replaceChildren(...found.map((g) => (mode.on ? mode.card(g.title, g.items) : g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
+  $('status').textContent = found.length ? `${found.length} ürün.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
+  $('tags').hidden = mode.on;
   $('tags').replaceChildren(...allTags(items).slice(0, 15).map((tag) => {
     const on = $('q').value === tag;
     return el('button', { type: 'button', textContent: tag, ariaPressed: String(on), onclick: () => { $('q').value = on ? '' : tag; render(); } });
@@ -139,6 +142,11 @@ function setupUpload(config) {
   const [login, upload] = [$('login'), $('upload')];
   const say = (dialog, text) => { dialog.querySelector('.msg').textContent = text; };
   const show = () => { const d = api.signedIn() ? upload : login; say(d, ''); suggest($('upload-tags'), $('upload-suggest')); d.showModal(); };
+  mode = createTagMode({
+    api, render, picture, productUrl, getItems: () => items,
+    reload: async () => { items = await load(config); },
+    onSignedOut: () => { show(); say(login, 'Oturum süresi doldu. Yeniden giriş yapın.'); },
+  });
   render();
   $('open-upload').hidden = false;
   $('open-upload').onclick = show;
@@ -210,20 +218,25 @@ function setupUpload(config) {
     e.preventDefault();
     const files = [...$('files').files];
     const button = e.target.querySelector('.primary');
-    const links = [];
+    const uploaded = [];
     const errors = [];
+    let done = 0;
+    let signedOut = false;
     button.disabled = true;
-    for (const [i, file] of files.entries()) {
-      say(upload, `Yükleniyor: ${i + 1} / ${files.length}`);
-      try {
-        const item = await uploadOne(file);
-        items.unshift(item);
-        links.push(item.href);
-      } catch (err) {
-        if (err.status === 'signed-out') { button.disabled = false; upload.close(); show(); say(login, 'Oturum süresi doldu. Yeniden giriş yapın.'); break; }
+    say(upload, `Yükleniyor: 0 / ${files.length}`);
+    await pool(files, 4, async (file, i) => {
+      if (signedOut) return;
+      try { uploaded[i] = await uploadOne(file); }
+      catch (err) {
+        if (err.status === 'signed-out') { signedOut = true; return; }
         errors.push(`${file.name}: ${err.status === 403 ? 'bu hesabın yükleme yetkisi yok' : err.status ? 'yüklenemedi, yeniden deneyin' : err.message}`);
       }
-    }
+      say(upload, `Yükleniyor: ${++done} / ${files.length}`);
+    });
+    const added = uploaded.filter(Boolean);
+    const links = added.map((i) => i.href);
+    items.unshift(...added);
+    if (signedOut) errors.push('Oturum süresi doldu. Kapatıp yeniden giriş yapın ve kalan dosyaları yükleyin.');
     button.disabled = false;
     if (links.length) { $('links').value = links.join('\n'); $('links-box').hidden = $('copy-links').hidden = false; render(); }
     if (!errors.length && links.length) $('files').value = $('upload-tags').value = '';

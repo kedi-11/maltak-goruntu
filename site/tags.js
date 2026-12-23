@@ -27,3 +27,24 @@ export function matches(items, query) {
   const text = [...parts.map(fold), ...parts.map(compact)].join('\n');
   return fold(query).split(/[\s,]+/).filter(Boolean).every((w) => text.includes(w));
 }
+
+export const tagsOf = (items) => [...new Set(items.flatMap((i) => i.tags ?? []))];
+
+// Seçili etiketlerin hepsi üründe varsa kaldırır, yoksa eksikleri ekler.
+export function toggleTags(current, brush) {
+  return brush.every((t) => current.includes(t)) ? current.filter((t) => !brush.includes(t)) : [...new Set([...current, ...brush])].slice(0, 30);
+}
+
+// Excel'den kopyalanan satırlar: ilk sütun kod, sonraki sütunlar etiket.
+export function parseSheet(text, known = []) {
+  return text.split(/\r?\n/).map((line) => {
+    const [code, ...rest] = line.split(line.includes('\t') ? '\t' : ';').map((c) => c.trim().replace(/^"(.*)"$/, '$1'));
+    return { code, tags: parseTags(rest.join(','), known) };
+  }).filter((r, i) => r.code && r.tags.length && !(i === 0 && /^(ürün )?(kod|ad)/i.test(r.code) && /^etiket/.test(r.tags[0])));
+}
+
+// Türkçe Excel'in doğrudan açtığı biçim: noktalı virgül ve UTF-8 işareti.
+export function toCsv(rows) {
+  const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replaceAll('"', '""')}"`;
+  return `\ufeff${rows.map((r) => r.map(cell).join(';')).join('\r\n')}`;
+}

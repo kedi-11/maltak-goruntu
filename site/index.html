@@ -8,15 +8,17 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <link rel="preload" href="config.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="dom.js">
 <link rel="modulepreload" href="group.js">
 <link rel="modulepreload" href="slug.js">
 <link rel="modulepreload" href="supabase.js">
+<link rel="modulepreload" href="tagmode.js">
 <link rel="modulepreload" href="tags.js">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
-  <div class="top"><h1>Maltak Görsel Kütüphanesi</h1><button id="open-upload" class="primary" type="button" hidden>Görsel yükle</button></div>
+  <div class="top"><h1>Maltak Görsel Kütüphanesi</h1><div class="buttons"><button id="tag-mode" class="plain" type="button" hidden>Etiketleme modu</button><button id="open-upload" class="primary" type="button" hidden>Görsel yükle</button></div></div>
   <div id="browse">
   <input id="q" type="search" placeholder="Ad, kod veya etiket ara" aria-label="Kütüphanede ara">
   <nav id="cats" aria-label="Kategoriler"></nav>
@@ -29,6 +31,16 @@
     <button id="copy-all" class="plain" type="button">Tüm görsel linklerini kopyala</button>
   </div>
 </header>
+<section id="mode-bar" aria-label="Etiketleme modu" hidden>
+  <p id="mode-note" role="status"></p>
+  <div id="mode-tags" class="tags"></div>
+  <div class="buttons">
+    <form id="new-tag"><input name="tag" aria-label="Yeni etiket" placeholder="Yeni etiket" autocomplete="off" required><button class="plain">Ekle</button></form>
+    <label class="check"><input id="only-untagged" type="checkbox"> Yalnızca etiketsizler</label>
+    <button id="open-sheet" class="plain" type="button">Excel'den yapıştır</button>
+    <button id="download-list" class="plain" type="button">Excel listesi indir</button>
+  </div>
+</section>
 <main>
   <p id="status" role="status">Yükleniyor…</p>
   <ul id="grid"></ul>
@@ -63,6 +75,15 @@
     <div id="edit-suggest" class="tags" role="group" aria-label="Kayıtlı etiketler"></div>
     <p class="msg" role="alert"></p>
     <div class="actions"><button class="primary">Kaydet</button><button type="button" data-close>Vazgeç</button></div>
+  </form>
+</dialog>
+<dialog id="sheet-dialog" aria-labelledby="sheet-title">
+  <form id="sheet-form">
+    <h2 id="sheet-title">Excel'den toplu etiketle</h2>
+    <label>Excel'de kod ve etiket sütunlarını seçip kopyalayın, buraya yapıştırın.
+      <textarea id="sheet" rows="8" required placeholder="ABC100	konsol, metal, galvaniz kaplı"></textarea><small>Var olan etiketler silinmez, yenileri eklenir.</small></label>
+    <p class="msg" role="status"></p>
+    <div class="actions"><button class="primary">Etiketle</button><button type="button" data-close>Kapat</button></div>
   </form>
 </dialog>
 </body>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allTags, matches, parseTags } from '../site/tags.js';
+import { allTags, matches, parseSheet, parseTags, toCsv, toggleTags } from '../site/tags.js';
 
 const item = [{ title: 'Консоль S-M CA-40-HDG-0224', tags: ['konsol', 'metal', 'galvaniz kaplı'] }];
 test('ad ve etiketlerde birlikte arar', () => {
@@ -14,4 +14,17 @@ test('etiketleri temizler ve kayıtlı yazıma eşitler', () => {
 });
 test('en çok kullanılan etiket önce gelir', () => {
   assert.deepEqual(allTags([{ tags: ['b', 'a'] }, { tags: ['b'] }, {}]), ['b', 'a']);
+});
+
+test('seçili etiketler eklenir, hepsi varsa kaldırılır', () => {
+  assert.deepEqual(toggleTags(['a'], ['a', 'b']), ['a', 'b']);
+  assert.deepEqual(toggleTags(['a', 'b', 'c'], ['a', 'b']), ['c']);
+});
+test('Excel satırları okunur, başlık atlanır', () => {
+  assert.deepEqual(parseSheet('Kod\tEtiketler\r\nABC100\tkonsol, metal\r\nX-1;galvanizkaplı\r\nBOS\t\r\n', ['galvaniz kaplı']),
+    [{ code: 'ABC100', tags: ['konsol', 'metal'] }, { code: 'X-1', tags: ['galvaniz kaplı'] }]);
+  assert.deepEqual(parseSheet('A\tkonsol\tmetal'), [{ code: 'A', tags: ['konsol', 'metal'] }]);
+});
+test('Excel listesi güvenli biçimde yazılır', () => {
+  assert.equal(toCsv([['a"b', '=1+1']]), '\ufeff"a""b";"\'=1+1"');
 });
