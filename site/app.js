@@ -36,8 +36,9 @@ function card(item) {
   const btn = el('button', { type: 'button', className: 'copy', textContent: 'Linki kopyala' });
   btn.onclick = () => copy(btn, item.href);
   const size = item.size < 1e6 ? `${Math.ceil(item.size / 1e3)} KB` : `${(item.size / 1e6).toLocaleString('tr', { maximumFractionDigits: 1 })} MB`;
+  const type = item.storage_key.split('.').pop().toUpperCase().replace('JPEG', 'JPG');
   return el('li', {}, pic, el('div', { className: 'body' },
-    el('h2', { textContent: item.title }), el('p', { className: 'meta', textContent: `${item.category}, ${size}` }),
+    el('h2', { textContent: item.title }), el('p', { className: 'meta', textContent: `${item.category}, ${type}, ${size}` }),
     el('div', { className: 'actions' }, btn, el('a', { ...link, className: 'open', textContent: 'Aç' }))));
 }
 

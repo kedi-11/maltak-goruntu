@@ -6,6 +6,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "sync": "node --env-file=.env.local scripts/sync-supabase.mjs"
+    "sync": "node --env-file=.env.local scripts/sync-supabase.mjs",
+    "sifre": "node --env-file=.env.local scripts/sifre-belirle.mjs"
   }
 }
