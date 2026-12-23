@@ -49,3 +49,10 @@ dialog .actions{display:flex;flex-wrap:wrap;gap:8px}
 .group .meta{color:var(--ink)}
 #product h2{margin:4px 0 10px;font-size:1.3rem;overflow-wrap:anywhere}
 .plain{min-height:38px;padding:7px 14px;background:#fff;border:1px solid #87969e;border-radius:4px}
+
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tags:empty{display:none}
+.tags button{min-height:28px;padding:2px 9px;border:1px solid var(--line);border-radius:4px;background:#fff;font-size:.82rem}
+.tags button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:#fff}
+dialog .tags{margin:0 0 12px;max-height:110px;overflow:auto}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:8px}

@@ -9,8 +9,8 @@ export function createClient({ url, key }) {
   };
   const fail = (status, message = '') => Object.assign(new Error(message), { status });
 
-  async function post(path, headers, body) {
-    const res = await fetch(url + path, { method: 'POST', headers: { apikey: key, ...headers }, body });
+  async function post(path, headers, body, method = 'POST') {
+    const res = await fetch(url + path, { method, headers: { apikey: key, ...headers }, body });
     if (res.ok) return res;
     const info = await res.json().catch(() => ({}));
     // Storage yetki hatasını 400 koduyla, gerçek kodu gövdede döndürür.
@@ -33,6 +33,12 @@ export function createClient({ url, key }) {
     signOut: () => save(null),
     // Bağlantılar benzersiz olduğundan dosyalar uzun süre önbellekte tutulabilir.
     upload: async (path, file, type) => post(`/storage/v1/object/katalog/${path}`, { ...await auth(), 'Content-Type': type, 'cache-control': 'max-age=31536000' }, file),
+    async setTags(keys, tags) {
+      const list = keys.map((k) => `"${k}"`).join(',');
+      const res = await post(`/rest/v1/products?storage_key=in.(${encodeURIComponent(list)})&select=storage_key`, { ...await auth(), 'Content-Type': 'application/json', Prefer: 'return=representation' }, JSON.stringify({ tags }), 'PATCH');
+      // Yetkisiz hesapta veritabanı hata vermez, hiçbir satırı değiştirmez.
+      if ((await res.json()).length !== keys.length) throw fail(403);
+    },
     insert: async (row) => post('/rest/v1/products', { ...await auth(), 'Content-Type': 'application/json', Prefer: 'return=minimal' }, JSON.stringify(row)),
   };
 }

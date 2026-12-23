@@ -1,6 +1,7 @@
 import { groupItems } from './group.js';
 import { slug } from './slug.js';
 import { createClient } from './supabase.js';
+import { allTags, matches, parseTags } from './tags.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -10,7 +11,6 @@ const getJson = async (url, options) => {
   return res.json();
 };
 const encode = (p) => p.split('/').map(encodeURIComponent).join('/');
-const fold = (s) => s.toLocaleLowerCase('tr').replaceAll('ı', 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 
 // Listede asıl dosya yerine gösterilen küçük önizleme. Bulunamazsa asıl görsel yüklenir.
 const thumbKey = (key) => `yukleme/kucuk/${key.replaceAll('/', '-')}.webp`;
@@ -28,7 +28,7 @@ async function makeThumb(file) {
 async function load({ url, key }) {
   if (url && key) {
     try {
-      const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
+      const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
       if (rows.length) return rows.map((r) => withLinks(url, r));
     } catch (e) { console.warn('Supabase okunamadı, yerel liste kullanılıyor.', e); }
   }
@@ -50,13 +50,22 @@ const picture = (item) => {
   return img;
 };
 
+// Giriş yapan kullanıcıya görünen etiket düzenleme düğmesi.
+let api = null;
+let editTags = () => {};
+function meta(text, title, members) {
+  const p = el('p', { className: 'meta' }, el('span', { textContent: text }));
+  if (api?.signedIn()) p.append(el('button', { type: 'button', className: 'copy', textContent: 'Etiketle', ariaLabel: `${title}: etiketle`, onclick: () => editTags(title, members) }));
+  return p;
+}
+
 function card(item) {
   const text = el('button', { type: 'button', className: 'copy', textContent: 'Linki kopyala' });
   const pic = el('button', { type: 'button', className: 'pic', title: 'Linki kopyala', ariaLabel: `${item.title}: linki kopyala` }, picture(item));
   pic.onclick = text.onclick = () => copy(text, item.href);
   const size = item.size < 1e6 ? `${Math.ceil(item.size / 1e3)} KB` : `${(item.size / 1e6).toLocaleString('tr', { maximumFractionDigits: 1 })} MB`;
   const type = item.storage_key.split('.').pop().toUpperCase().replace('JPEG', 'JPG');
-  return el('li', {}, pic, el('h2', { textContent: item.title, title: item.title }), el('p', { className: 'meta', textContent: `${type}, ${size}` }),
+  return el('li', {}, pic, el('h2', { textContent: item.title, title: item.title }), meta(`${type}, ${size}`, item.title, [item]),
     el('div', { className: 'actions' }, text, el('a', { className: 'open', href: item.href, target: '_blank', rel: 'noopener', textContent: 'Aç' })));
 }
 
@@ -71,7 +80,7 @@ function groupCard(group) {
   text.onclick = () => copy(text, url, 'Ürün linki');
   const count = `${group.items.length} dosya`;
   return el('li', { className: 'group' }, el('a', { className: 'pic', href: url, ariaLabel: `${group.title}, ${count}: aç`, onclick: onGo(url) }, picture(group.items[0])),
-    el('h2', { textContent: group.title, title: group.title }), el('p', { className: 'meta', textContent: count }),
+    el('h2', { textContent: group.title, title: group.title }), meta(count, group.title, group.items),
     el('div', { className: 'actions' }, text, el('a', { className: 'open', href: url, textContent: 'Aç', onclick: onGo(url) })));
 }
 
@@ -95,10 +104,13 @@ function render() {
     return;
   }
   document.title = SITE;
-  const words = fold($('q').value).split(/\s+/).filter(Boolean);
-  const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && words.every((w) => g.items.some((i) => fold(i.title).includes(w))));
+  const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && matches(g.items, $('q').value));
   $('grid').replaceChildren(...found.map((g) => (g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
   $('status').textContent = found.length ? `${found.length} ürün. Linki kopyalamak için görsele tıklayın.` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
+  $('tags').replaceChildren(...allTags(items).slice(0, 15).map((tag) => {
+    const on = $('q').value === tag;
+    return el('button', { type: 'button', textContent: tag, ariaPressed: String(on), onclick: () => { $('q').value = on ? '' : tag; render(); } });
+  }));
   $('cats').replaceChildren(...['Tümü', ...new Set(items.map((i) => i.category))].map((name) => {
     const b = el('button', { type: 'button', textContent: name, ariaPressed: String(name === active) });
     b.onclick = () => { active = name; render(); };
@@ -106,18 +118,56 @@ function render() {
   }));
 }
 
+// Kayıtlı etiketleri tıklanabilir öneri olarak gösterir.
+function suggest(input, box) {
+  const draw = () => {
+    const chosen = parseTags(input.value, allTags(items));
+    box.replaceChildren(...allTags(items).slice(0, 30).map((tag) => {
+      const on = chosen.includes(tag);
+      return el('button', { type: 'button', textContent: tag, ariaPressed: String(on), onclick: () => { input.value = (on ? chosen.filter((t) => t !== tag) : [...chosen, tag]).join(', '); draw(); } });
+    }));
+  };
+  input.oninput = draw;
+  draw();
+}
+
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf' };
 const MAX = 20 * 1024 * 1024;
 
 function setupUpload(config) {
-  const api = createClient(config);
+  api = createClient(config);
   const [login, upload] = [$('login'), $('upload')];
   const say = (dialog, text) => { dialog.querySelector('.msg').textContent = text; };
-  const show = () => { const d = api.signedIn() ? upload : login; say(d, ''); d.showModal(); };
+  const show = () => { const d = api.signedIn() ? upload : login; say(d, ''); suggest($('upload-tags'), $('upload-suggest')); d.showModal(); };
+  render();
   $('open-upload').hidden = false;
   $('open-upload').onclick = show;
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
-  $('logout').onclick = () => { api.signOut(); upload.close(); };
+  $('logout').onclick = () => { api.signOut(); upload.close(); render(); };
+
+  const dialog = $('tag-dialog');
+  editTags = (title, members) => {
+    $('tag-title').textContent = title;
+    $('edit-tags').value = [...new Set(members.flatMap((i) => i.tags ?? []))].join(', ');
+    say(dialog, '');
+    suggest($('edit-tags'), $('edit-suggest'));
+    dialog.showModal();
+    $('tag-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const button = e.target.querySelector('.primary');
+      const tags = parseTags($('edit-tags').value, allTags(items));
+      button.disabled = true;
+      try {
+        await api.setTags(members.map((i) => i.storage_key), tags);
+        for (const i of members) i.tags = tags;
+        dialog.close(); render();
+      } catch (err) {
+        if (err.status === 'signed-out') { dialog.close(); render(); show(); say(login, 'Oturum süresi doldu. Yeniden giriş yapın.'); }
+        else say(dialog, err.status === 403 ? 'Bu hesabın etiketleme yetkisi yok.' : 'Kaydedilemedi. Yeniden deneyin.');
+      }
+      button.disabled = false;
+    };
+  };
 
   $('login-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -126,7 +176,7 @@ function setupUpload(config) {
     button.disabled = true;
     try {
       await api.signIn(form.email.value, form.password.value);
-      form.reset(); login.close(); show();
+      form.reset(); login.close(); render(); show();
     } catch (err) { say(login, err.status === 400 ? 'E-posta veya şifre yanlış.' : 'Giriş yapılamadı. Biraz sonra yeniden deneyin.'); }
     button.disabled = false;
   };
@@ -146,7 +196,7 @@ function setupUpload(config) {
     const title = file.name.slice(0, dot).replace(/[_\s]+/g, ' ').trim() || 'Adsız';
     const id = crypto.randomUUID().slice(0, 8);
     const storage_key = `yukleme/${slug(title).slice(0, 80) || 'dosya'}-${id}.${ext}`;
-    const row = { path: storage_key, title, category: $('category').value, kind: ext === 'pdf' ? 'pdf' : 'image', size: file.size, storage_key };
+    const row = { path: storage_key, title, category: $('category').value, kind: ext === 'pdf' ? 'pdf' : 'image', size: file.size, storage_key, tags: parseTags($('upload-tags').value, allTags(items)) };
     await api.upload(storage_key, file, TYPES[ext]);
     if (row.kind === 'image') {
       // Önizleme yalnızca hız içindir; oluşturulamazsa yükleme yine tamamlanır.
@@ -176,7 +226,8 @@ function setupUpload(config) {
     }
     button.disabled = false;
     if (links.length) { $('links').value = links.join('\n'); $('links-box').hidden = $('copy-links').hidden = false; render(); }
-    if (!errors.length && links.length) $('files').value = '';
+    if (!errors.length && links.length) $('files').value = $('upload-tags').value = '';
+    suggest($('upload-tags'), $('upload-suggest'));
     say(upload, [links.length && `${links.length} dosya yüklendi.`, ...errors].filter(Boolean).join('\n'));
   };
   $('copy-links').onclick = (e) => copy(e.currentTarget, $('links').value, 'Linkleri kopyala');
