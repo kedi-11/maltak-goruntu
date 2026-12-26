@@ -5,3 +5,8 @@ dist/
 !.env.example
 supabase/.temp/
 supabase/.branches/
+
+# Rusça alıştırma: yalnızca yayınlanan iki dosya gönderilir
+dil/dil/*
+!dil/dil/alistirma.html
+!dil/dil/kelimeler.js

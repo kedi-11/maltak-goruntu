@@ -1,0 +1,74 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Rusça Alıştırma</title>
+<style>
+:root{color-scheme:light dark;--b:#f4f5f7;--k:#fff;--y:#1b1f27;--s:#626b7a;--c:#d5d9e0;--v:#1d4ed8;--d:#15803d;--x:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--b:#15181e;--k:#20242c;--y:#eef0f4;--s:#a2abba;--c:#3a414d;--v:#7ea6ff;--d:#5fd38a;--x:#ff8a8a}}
+*{box-sizing:border-box}body{margin:0;background:var(--b);color:var(--y);font:16px "Segoe UI",Arial,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+.ust{display:flex;flex-wrap:wrap;gap:8px;align-items:center}select{flex:1 1 150px;min-width:0}
+select,button,input[type=text]{font:inherit;color:inherit;background:var(--k);border:1px solid var(--c);border-radius:8px;padding:9px 12px}
+button{cursor:pointer}button:hover:enabled{border-color:var(--v)}:focus-visible{outline:2px solid var(--v);outline-offset:1px}
+label{color:var(--s);font-size:14px}#durum{color:var(--s);font-size:14px;margin:12px 0}
+#soru{text-align:center;padding:22px 8px 18px}#ne{color:var(--s);font-size:14px}#kelime{font-size:34px;font-weight:700;margin:6px 0;overflow-wrap:anywhere}#okunus{color:var(--s);min-height:22px}
+#cevap{display:grid;gap:8px}.sec{text-align:left;padding:13px}.sec small{color:var(--s);margin-left:6px}
+.dogru{border:2px solid var(--d)!important}.yanlis{border:2px solid var(--x)!important}
+#yaz{width:100%;font-size:18px}.alt{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.ana{background:var(--v);color:var(--k);border-color:var(--v);font-weight:600}
+#sonuc{margin-top:14px;background:var(--k);border:1px solid var(--c);border-radius:8px;padding:14px;line-height:1.5}#hukum{font-weight:700;font-size:18px}#not{color:var(--s);font-size:14px}
+[hidden]{display:none!important}
+</style>
+<main>
+<div class="ust">
+<select id="yon" aria-label="Soru yönü"><option value="ru-tr">Rusça → Türkçe</option><option value="tr-ru">Türkçe → Rusça</option><option value="en-ru">İngilizce → Rusça</option><option value="ru-en">Rusça → İngilizce</option></select>
+<select id="tur" aria-label="Cevap türü"><option value="sec">Şıklı</option><option value="yaz">Yazarak</option></select>
+<select id="grup" aria-label="Kelime grubu"></select>
+<label><input type="checkbox" id="oku" checked> Okunuşu göster</label><label><input type="checkbox" id="ses"> Otomatik seslendir</label>
+</div>
+<div id="durum"></div>
+<div id="soru"><div id="ne"></div><div id="kelime"></div><div id="okunus"></div></div>
+<form id="cevap"></form>
+<div class="alt"><button id="dinle" type="button">Dinle</button><button id="bilmem" type="button">Bilmiyorum</button></div>
+<div id="sonuc" hidden aria-live="polite"><div id="hukum"></div><div id="tam"></div><div id="not"></div><div class="alt"><button id="ileri" class="ana" type="button">Sonraki (Enter)</button><button id="bildim" type="button">Aslında bildim</button></div></div>
+</main>
+<script src="kelimeler.js"></script>
+<script>
+const $=i=>document.getElementById(i),DK=6e4,GUN=864e5,ARA=[0,10*DK,GUN,3*GUN,7*GUN,21*GUN];
+let H={};try{H=JSON.parse(localStorage.rusca||'{}')}catch{}
+H.k??={};H.ayar??={};let q,once,bitti,son=[],n=0,d=0;
+const kaydet=()=>{try{localStorage.rusca=JSON.stringify(H)}catch{}};
+const argo=k=>k.g.startsWith('Argo');
+const karis=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const sade=s=>s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^\p{L}\p{N} ]/gu,'').replace(/\s+/g,' ').trim();
+const kabul=(k,h)=>{const t=k[h].replace(/\([^)]*\)/g,'');const a=[k[h],t,...t.split(/[\/,]/)];if(h=='ru'){const p=k.p.replace(/\([^)]*\)/g,'');a.push(p,...p.split('/'))}return a.map(sade).filter(Boolean)};
+function uzak(a,b){let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let o=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,o+(a[i-1]!=b[j-1]));o=t}}return r[b.length]}
+function dogruMu(y,k,h){y=sade(y);if(!y)return false;const a=kabul(k,h);if(a.includes(y))return true;
+ if(KELIMELER.some(x=>x!==k&&kabul(x,h).includes(y)))return false; // başka bir kelimenin cevabı
+ return a.some(x=>uzak(x,y)<=Math.floor(x.length/5))}
+const havuz=()=>KELIMELER.filter(k=>$('grup').value?k.g==$('grup').value:!argo(k));
+const anahtar=k=>$('yon').value+'|'+k.ru;
+function secKelime(){const s=Date.now();let h=havuz();const f=h.filter(k=>!son.includes(k.ru));if(f.length)h=f;
+ const v=k=>H.k[anahtar(k)],zor=h.filter(k=>v(k)&&v(k).s<=s),ogren=havuz().filter(k=>v(k)&&v(k).b<2),yeni=h.filter(k=>!v(k));
+ if(zor.length&&(ogren.length>=8||!yeni.length||Math.random()<.7))return karis(zor)[0];
+ if(yeni.length)return karis(yeni)[0];
+ return h.sort((a,b)=>v(a).s-v(b).s)[0]}
+function durum(){const h=havuz(),o=h.filter(k=>H.k[anahtar(k)]?.b>=3).length;$('durum').textContent=`Bu oturum: ${d}/${n} doğru · Öğrenilen: ${o}/${h.length}`}
+function konus(){if(!q||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(q.ru.replace(/\u0301/g,'').replace(/ \/ /g,', '));u.lang='ru-RU';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('ru'));if(v)u.voice=v;speechSynthesis.speak(u)}
+function sor(){const [a,b]=$('yon').value.split('-');q=secKelime();bitti=false;son=[...son,q.ru].slice(-3);
+ $('ne').textContent=a=='ru'?(b=='tr'?'Bu ne demek?':'Bunun İngilizcesi ne?'):'Bunun Rusçası ne?';
+ $('kelime').textContent=q[a];$('okunus').textContent=a=='ru'&&$('oku').checked?`[${q.p}]`:'';
+ $('sonuc').hidden=true;$('bilmem').hidden=false;$('dinle').hidden=a!='ru';const c=$('cevap');c.replaceChildren();
+ if($('tur').value=='yaz'){const i=document.createElement('input');i.type='text';i.id='yaz';i.autocomplete='off';i.spellcheck=false;i.placeholder=b=='ru'?'Kiril ya da Türkçe harflerle yaz':'Cevabı yaz';i.setAttribute('aria-label','Cevap');const g=document.createElement('button');g.textContent='Kontrol et';g.className='ana';c.append(i,g);i.focus()}
+ else{const gor=new Set([q[b]]),s=[q];for(const k of [...karis(KELIMELER.filter(k=>k.g==q.g)),...karis(KELIMELER.filter(k=>!argo(k)))]){if(s.length==4)break;if(gor.has(k[b])||k[a]==q[a])continue;gor.add(k[b]);s.push(k)}
+  karis(s).forEach((k,i)=>{const t=document.createElement('button');t.type='button';t.className='sec';t.textContent=`${i+1}. ${k[b]}`;if(b=='ru'&&$('oku').checked){const m=document.createElement('small');m.textContent=`[${k.p}]`;t.append(m)}t.dataset.ok=k===q?1:'';t.onclick=()=>{if(bitti)return;if(k!==q)t.classList.add('yanlis');bitir(k===q)};c.append(t)})}
+ durum();if($('ses').checked&&a=='ru')konus()}
+function isle(ok){const o=once?.b??0,b=ok?Math.min(5,once?o+1:1):0;H.k[anahtar(q)]={b,s:Date.now()+ARA[b]};kaydet()}
+function bitir(ok){if(bitti)return;bitti=true;once=H.k[anahtar(q)];n++;if(ok)d++;isle(ok);
+ document.querySelectorAll('.sec').forEach(t=>{if(t.dataset.ok)t.classList.add('dogru');t.disabled=true});document.querySelectorAll('#cevap input,#cevap .ana').forEach(e=>e.disabled=true);
+ $('hukum').textContent=ok?'Doğru!':'Olmadı, doğrusu:';$('hukum').style.color=ok?'var(--d)':'var(--x)';
+ $('tam').textContent=`${q.ru} [${q.p}]${q.c?' · '+q.c:''} — ${q.tr} — ${q.en}`;$('not').textContent=q.n?'Not: '+q.n:'';
+ $('bildim').hidden=ok||$('tur').value!='yaz';$('bilmem').hidden=true;$('dinle').hidden=false;$('sonuc').hidden=false;$('ileri').focus();durum();if($('ses').checked&&!$('yon').value.startsWith('ru'))konus()}
+$('cevap').onsubmit=e=>{e.preventDefault();const i=$('yaz');if(i&&!bitti&&i.value.trim())bitir(dogruMu(i.value,q,$('yon').value.split('-')[1]))};
+$('ileri').onclick=sor;$('bilmem').onclick=()=>bitir(false);$('dinle').onclick=konus;$('bildim').onclick=()=>{d++;isle(true);sor()};
+document.onkeydown=e=>{if(!bitti&&$('tur').value=='sec'&&/^[1-4]$/.test(e.key)&&e.target.tagName!='SELECT')document.querySelectorAll('.sec')[e.key-1]?.click()};
+const gr=$('grup');gr.add(new Option('Tüm gruplar (argo hariç)',''));[...new Set(KELIMELER.map(k=>k.g))].forEach(g=>gr.add(new Option(g.replace(/ \(etikete.*/,''),g)));
+for(const i of ['yon','tur','grup','oku','ses']){const e=$(i),p=e.type=='checkbox'?'checked':'value';if(H.ayar[i]!==undefined){e[p]=H.ayar[i];if(e.selectedIndex===-1)e.selectedIndex=0}e.onchange=()=>{H.ayar[i]=e[p];kaydet();son=[];sor()}}
+sor();
+</script></html>

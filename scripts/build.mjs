@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT, readCatalog } from './catalog.mjs';
 
@@ -16,4 +16,11 @@ await Promise.all(items.map(async ({ path: file }) => {
 }));
 await writeFile(path.join(dist, 'catalog.json'), JSON.stringify(items));
 await writeFile(path.join(dist, 'config.json'), JSON.stringify({ url: SUPABASE_URL.replace(/\/+$/, ''), key: SUPABASE_PUBLISHABLE_KEY }));
+// Rusça alıştırma sayfası: /dil. Adres sonunda / olmadan da açılsın diye kelime dosyası tam yolla çağrılır.
+const DIL = path.join(ROOT, 'dil', 'dil');
+const alistirma = await readFile(path.join(DIL, 'alistirma.html'), 'utf8');
+if (!alistirma.includes('src="kelimeler.js"')) throw new Error('alistirma.html içinde kelimeler.js bağlantısı bulunamadı.');
+await mkdir(path.join(dist, 'dil'), { recursive: true });
+await writeFile(path.join(dist, 'dil', 'index.html'), alistirma.replace('src="kelimeler.js"', 'src="/dil/kelimeler.js"'));
+await cp(path.join(DIL, 'kelimeler.js'), path.join(dist, 'dil', 'kelimeler.js'));
 console.log(`${items.length} dosya hazır. Supabase: ${SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY ? 'bağlı' : 'bağlı değil, yerel liste kullanılacak'}`);
