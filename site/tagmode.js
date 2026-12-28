@@ -1,7 +1,7 @@
 import { $, el, pool } from './dom.js';
 import { groupItems } from './group.js';
 import { slug } from './slug.js';
-import { allTags, parseSheet, parseTags, tagsOf, toCsv, toggleTags } from './tags.js';
+import { knownTags, parseSheet, parseTags, tagsOf, toCsv, toggleTags } from './tags.js';
 
 // Etiketleme modu: seçilen etiketler, tıklanan ürünlere yapıştırılır.
 export function createTagMode({ api, getItems, render, picture, productUrl, onSignedOut, reload }) {
@@ -9,7 +9,7 @@ export function createTagMode({ api, getItems, render, picture, productUrl, onSi
   let extra = []; // henüz hiçbir üründe kullanılmamış yeni etiketler
   const saves = new Map(); // ürün başına sıralı kayıt
   const note = (text) => { $('mode-note').textContent = text; };
-  const known = () => [...new Set([...allTags(getItems()), ...extra])];
+  const known = () => [...new Set([...knownTags(getItems()), ...extra])];
 
   function drawTags() {
     $('mode-tags').replaceChildren(...known().map((tag) => {

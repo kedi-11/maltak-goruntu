@@ -9,6 +9,10 @@ export function allTags(items) {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([tag]) => tag);
 }
 
+// Yüklerken ve etiketlerken her zaman önerilenler; kütüphane boşken de görünür.
+const BASE = ['konsol', 'profil', 'kapak', 'metal', 'galvaniz kaplı'];
+export const knownTags = (items) => [...new Set([...allTags(items), ...BASE])];
+
 // "Konsol, galvanizkaplı" -> ['konsol', 'galvaniz kaplı']; kayıtlı bir etiketin farklı yazımı ona eşitlenir.
 export function parseTags(text, known = []) {
   const spelling = new Map(known.map((t) => [compact(t), t]));

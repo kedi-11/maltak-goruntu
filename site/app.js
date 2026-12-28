@@ -3,7 +3,7 @@ import { groupItems } from './group.js';
 import { slug } from './slug.js';
 import { createClient } from './supabase.js';
 import { createTagMode } from './tagmode.js';
-import { allTags, matches, parseTags } from './tags.js';
+import { allTags, knownTags, matches, parseTags } from './tags.js';
 
 const getJson = async (url, options) => {
   const res = await fetch(url, options);
@@ -25,30 +25,38 @@ async function makeThumb(file) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('önizleme'))), 'image/webp', 0.8));
 }
 
+async function convert(file, type, quality) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = el('canvas', { width: bitmap.width, height: bitmap.height });
+  const ctx = canvas.getContext('2d');
+  if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  ctx.drawImage(bitmap, 0, 0);
+  const blob = await new Promise((r) => canvas.toBlob(r, type, quality));
+  if (blob?.type !== type) throw new Error('Fotoğraf dönüştürülemedi. Aynı türde bir dosya seçin.');
+  return blob;
+}
+
 // Yeni fotoğrafı eski linkin uzantısına uygun biçime getirir.
 async function matchFormat(file, key) {
   const want = TYPES[key.split('.').pop()];
   const have = TYPES[file.name.split('.').pop().toLowerCase()];
   if (have === want) return file;
-  if (!have || [have, want].includes('application/pdf') || want === 'image/gif') throw new Error(`Bu linkin dosyası ${want.split('/')[1].toUpperCase()}. Yerine aynı türde bir dosya seçin.`);
-  const bitmap = await createImageBitmap(file);
-  const canvas = el('canvas', { width: bitmap.width, height: bitmap.height });
-  const ctx = canvas.getContext('2d');
-  if (want === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-  ctx.drawImage(bitmap, 0, 0);
-  const blob = await new Promise((r) => canvas.toBlob(r, want, 0.92));
-  if (blob?.type !== want) throw new Error('Fotoğraf dönüştürülemedi. Aynı türde bir dosya seçin.');
-  return blob;
+  if (!have) throw new Error('Bu dosya türü desteklenmiyor. PNG, JPG veya WebP seçin.');
+  if (want === 'image/gif') throw new Error('Bu linkin dosyası GIF. Yerine GIF seçin.');
+  return convert(file, want, 0.92);
+}
+
+// PNG'yi WebP'ye çevirir. Tarayıcı çeviremezse veya kazanç yoksa null döner, asıl dosya yüklenir.
+async function smaller(file) {
+  try {
+    const webp = await convert(file, 'image/webp', 0.9);
+    return webp.size < file.size ? webp : null;
+  } catch (e) { console.warn(e); return null; }
 }
 
 async function load({ url, key }) {
-  if (url && key) {
-    try {
-      const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags,updated_at&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
-      if (rows.length) return rows.map((r) => withLinks(url, r));
-    } catch (e) { console.warn('Supabase okunamadı, yerel liste kullanılıyor.', e); }
-  }
-  return (await getJson('catalog.json')).map((r) => ({ ...r, href: new URL(encode(r.path), document.baseURI).href }));
+  const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags,updated_at&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
+  return rows.map((r) => withLinks(url, r));
 }
 
 async function copy(button, href, label = 'Linki kopyala') {
@@ -60,7 +68,6 @@ async function copy(button, href, label = 'Linki kopyala') {
 }
 
 const picture = (item) => {
-  if (item.kind === 'pdf') return 'PDF';
   const img = el('img', { loading: 'lazy', decoding: 'async', alt: '', src: item.thumb ?? item.href });
   if (item.thumb) img.onerror = () => { img.onerror = null; img.src = item.href; };
   return img;
@@ -124,13 +131,13 @@ function render() {
   document.title = SITE;
   const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && matches(g.items, $('q').value) && (!mode.on || mode.shows(g.items)));
   $('grid').replaceChildren(...found.map((g) => (mode.on ? mode.card(g.title, g.items) : g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
-  $('status').textContent = found.length ? `${found.length} ürün.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.';
+  $('status').textContent = found.length ? `${found.length} ürün.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : items.length ? 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.' : 'Kütüphane boş. Görsel yükle ile ilk fotoğrafı ekleyin.';
   $('tags').hidden = mode.on;
   $('tags').replaceChildren(...allTags(items).slice(0, 15).map((tag) => {
     const on = $('q').value === tag;
     return el('button', { type: 'button', textContent: tag, ariaPressed: String(on), onclick: () => { $('q').value = on ? '' : tag; render(); } });
   }));
-  $('cats').replaceChildren(...['Tümü', ...new Set(items.map((i) => i.category))].map((name) => {
+  $('cats').replaceChildren(...(items.length ? ['Tümü', ...new Set(items.map((i) => i.category))] : []).map((name) => {
     const b = el('button', { type: 'button', textContent: name, ariaPressed: String(name === active) });
     b.onclick = () => { active = name; render(); };
     return b;
@@ -140,8 +147,8 @@ function render() {
 // Kayıtlı etiketleri tıklanabilir öneri olarak gösterir.
 function suggest(input, box) {
   const draw = () => {
-    const chosen = parseTags(input.value, allTags(items));
-    box.replaceChildren(...allTags(items).slice(0, 30).map((tag) => {
+    const chosen = parseTags(input.value, knownTags(items));
+    box.replaceChildren(...knownTags(items).slice(0, 30).map((tag) => {
       const on = chosen.includes(tag);
       return el('button', { type: 'button', textContent: tag, ariaPressed: String(on), onclick: () => { input.value = (on ? chosen.filter((t) => t !== tag) : [...chosen, tag]).join(', '); draw(); } });
     }));
@@ -150,7 +157,7 @@ function suggest(input, box) {
   draw();
 }
 
-const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf' };
+const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 const MAX = 20 * 1024 * 1024;
 
 function setupUpload(config) {
@@ -184,7 +191,7 @@ function setupUpload(config) {
     $('tag-form').onsubmit = async (e) => {
       e.preventDefault();
       const button = e.target.querySelector('.primary');
-      const tags = parseTags($('edit-tags').value, allTags(items));
+      const tags = parseTags($('edit-tags').value, knownTags(items));
       button.disabled = true;
       try {
         const changes = { tags };
@@ -198,7 +205,7 @@ function setupUpload(config) {
             say(dialog, 'Fotoğraf yükleniyor…');
             await api.upload(single.storage_key, photo, TYPES[single.storage_key.split('.').pop()], { replace: true });
             Object.assign(changes, { size: photo.size, updated_at: new Date().toISOString() });
-            if (single.kind === 'image') await api.uploadThumb(thumbKey(single.storage_key), await makeThumb(photo));
+            await api.uploadThumb(thumbKey(single.storage_key), await makeThumb(photo));
           }
         }
         await api.update(members.map((i) => i.storage_key), changes);
@@ -233,18 +240,19 @@ function setupUpload(config) {
 
   async function uploadOne(file) {
     const dot = file.name.lastIndexOf('.');
-    const ext = file.name.slice(dot + 1).toLowerCase();
+    const original = file;
+    let ext = file.name.slice(dot + 1).toLowerCase();
     if (!TYPES[ext]) throw new Error('bu dosya türü desteklenmiyor');
+    const webp = ext === 'png' && !$('keep-original').checked && await smaller(file);
+    if (webp) { file = webp; ext = 'webp'; }
     if (file.size > MAX) throw new Error('20 MB sınırını aşıyor');
-    const title = file.name.slice(0, dot).replace(/[_\s]+/g, ' ').trim() || 'Adsız';
+    const title = original.name.slice(0, dot).replace(/[_\s]+/g, ' ').trim() || 'Adsız';
     const id = crypto.randomUUID().slice(0, 8);
     const storage_key = `yukleme/${slug(title).slice(0, 80) || 'dosya'}-${id}.${ext}`;
-    const row = { path: storage_key, title, category: $('category').value, kind: ext === 'pdf' ? 'pdf' : 'image', size: file.size, storage_key, tags: parseTags($('upload-tags').value, allTags(items)) };
+    const row = { path: storage_key, title, category: $('category').value, kind: 'image', size: file.size, storage_key, tags: parseTags($('upload-tags').value, knownTags(items)) };
     await api.upload(storage_key, file, TYPES[ext]);
-    if (row.kind === 'image') {
-      // Önizleme yalnızca hız içindir; oluşturulamazsa yükleme yine tamamlanır.
-      try { const thumb = await makeThumb(file); await api.uploadThumb(thumbKey(storage_key), thumb); } catch (e) { console.warn(e); }
-    }
+    // Önizleme yalnızca hız içindir; oluşturulamazsa yükleme yine tamamlanır.
+    try { await api.uploadThumb(thumbKey(storage_key), await makeThumb(file)); } catch (e) { console.warn(e); }
     await api.insert(row);
     return withLinks(config.url, row);
   }
