@@ -15,6 +15,7 @@ button:disabled{opacity:.6;cursor:default}
 nav{display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:6px}
 nav button{min-height:36px;padding:4px 0;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted)}
 nav button[aria-pressed=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px}
 #status{margin:8px 0;color:var(--muted);font-size:.85rem}
 
 /* Geniş ekranda satır başına 10 görsel; dar ekranda sığdığı kadar. */

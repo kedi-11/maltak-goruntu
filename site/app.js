@@ -111,6 +111,8 @@ function groupCard(group) {
 const SITE = document.title;
 let items = [];
 let active = 'Tümü';
+let shown = []; // ekrandaki fotoğraflar; Excel'e bunlar aktarılır
+function list(next) { shown = next; $('excel').hidden = !next.length; }
 function render() {
   mode.draw();
   const groups = groupItems(items);
@@ -124,12 +126,14 @@ function render() {
     $('copy-product').hidden = $('copy-all').hidden = !group;
     $('copy-product').onclick = (e) => copy(e.currentTarget, productUrl(key), 'Ürün linkini kopyala');
     $('copy-all').onclick = (e) => copy(e.currentTarget, group.items.map((i) => i.href).join('\n'), 'Tüm görsel linklerini kopyala');
-    $('grid').replaceChildren(...(group?.items ?? []).map((i) => (mode.on ? mode.card(i.title, [i]) : card(i))));
+    list(group?.items ?? []);
+    $('grid').replaceChildren(...shown.map((i) => (mode.on ? mode.card(i.title, [i]) : card(i))));
     $('status').textContent = group ? `${group.items.length} dosya.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : 'Bu linkteki ürün kaldırılmış veya adı değişmiş olabilir.';
     return;
   }
   document.title = SITE;
   const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && matches(g.items, $('q').value) && (!mode.on || mode.shows(g.items)));
+  list(found.flatMap((g) => g.items));
   $('grid').replaceChildren(...found.map((g) => (mode.on ? mode.card(g.title, g.items) : g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
   $('status').textContent = found.length ? `${found.length} ürün.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : items.length ? 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.' : 'Kütüphane boş. Görsel yükle ile ilk fotoğrafı ekleyin.';
   $('tags').hidden = mode.on;
@@ -142,6 +146,33 @@ function render() {
     b.onclick = () => { active = name; render(); };
     return b;
   }));
+}
+
+async function downloadExcel(e) {
+  const button = e.currentTarget;
+  const label = button.textContent;
+  const rows = [...shown];
+  button.disabled = true;
+  let missing = 0;
+  try {
+    const { toJpeg, toXlsx } = await import('./xlsx.js');
+    let done = 0;
+    await pool(rows, 6, async (item, i) => {
+      const image = await toJpeg([item.thumb, item.href]);
+      if (!image) missing++;
+      rows[i] = { ...item, image };
+      button.textContent = `Hazırlanıyor: ${++done} / ${rows.length}`;
+    });
+    const url = URL.createObjectURL(toXlsx(rows));
+    el('a', { href: url, download: 'maltak-gorseller.xlsx' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    if (missing) alert(`${missing} fotoğraf indirilemedi, Excel'de yeri boş kaldı. Linkleri listede duruyor.`);
+  } catch (err) {
+    console.error(err);
+    alert('Excel hazırlanamadı. Sayfayı yenileyip yeniden deneyin.');
+  }
+  button.textContent = label;
+  button.disabled = false;
 }
 
 // Kayıtlı etiketleri tıklanabilir öneri olarak gösterir.
@@ -293,6 +324,7 @@ try {
   const config = await getJson('config.json');
   items = await load(config);
   $('q').oninput = render;
+  $('excel').onclick = downloadExcel;
   $('back').onclick = onGo(location.pathname);
   addEventListener('popstate', render);
   render();
