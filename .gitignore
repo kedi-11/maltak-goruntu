@@ -10,3 +10,7 @@ supabase/.branches/
 dil/dil/*
 !dil/dil/alistirma.html
 !dil/dil/kelimeler.js
+
+# Asıl fotoğraflar: siteye küçültülmüş halleri yüklenir, GitHub'a gönderilmez
+urungor/maltak/
+yeni/
