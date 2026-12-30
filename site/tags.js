@@ -26,10 +26,17 @@ export function parseTags(text, known = []) {
 }
 
 // Aranan her kelime ürünün adında veya etiketlerinde geçmelidir.
-export function matches(items, query) {
-  const parts = items.flatMap((i) => [i.title, ...(i.tags ?? [])]);
+const texts = new WeakMap(); // aranacak metin, ad veya etiket değişmedikçe saklanır
+function textOf(item) {
+  const old = texts.get(item);
+  if (old && old.title === item.title && old.tags === item.tags) return old.text;
+  const parts = [item.title, ...(item.tags ?? [])];
   const text = [...parts.map(fold), ...parts.map(compact)].join('\n');
-  return fold(query).split(/[\s,]+/).filter(Boolean).every((w) => text.includes(w));
+  texts.set(item, { title: item.title, tags: item.tags, text });
+  return text;
+}
+export function matches(items, query) {
+  return fold(query).split(/[\s,]+/).filter(Boolean).every((w) => items.some((i) => textOf(i).includes(w)));
 }
 
 export const tagsOf = (items) => [...new Set(items.flatMap((i) => i.tags ?? []))];

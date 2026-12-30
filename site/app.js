@@ -54,9 +54,17 @@ async function smaller(file) {
   } catch (e) { console.warn(e); return null; }
 }
 
+const PAGE = 1000;
 async function load({ url, key }) {
-  const rows = await getJson(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags,updated_at&order=created_at.desc,title`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
-  return rows.map((r) => withLinks(url, r));
+  // Sunucu tek istekte en fazla 1000 kayıt verir; toplam sayı ilk yanıttan öğrenilip kalan sayfalar birlikte istenir.
+  const page = async (offset) => {
+    const res = await fetch(`${url}/rest/v1/products?select=title,category,kind,size,storage_key,tags,updated_at&order=created_at.desc,storage_key&limit=${PAGE}&offset=${offset}`, { headers: { apikey: key, Prefer: 'count=exact' }, signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error(`products: ${res.status}`);
+    return { rows: await res.json(), total: Number(res.headers.get('content-range')?.split('/')[1]) || 0 };
+  };
+  const first = await page(0);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / PAGE) - 1) }, (_, i) => page((i + 1) * PAGE)));
+  return [first, ...rest].flatMap((p) => p.rows).map((r) => withLinks(url, r));
 }
 
 async function copy(button, href, label = 'Linki kopyala') {
@@ -113,6 +121,18 @@ let items = [];
 let active = 'Tümü';
 let shown = []; // ekrandaki fotoğraflar; Excel'e bunlar aktarılır
 function list(next) { shown = next; $('excel').hidden = !next.length; }
+
+// Kartlar ekrana yaklaştıkça eklenir; binlerce ürün aynı anda çizilmez.
+const STEP = 120;
+let waiting = [];
+const more = new IntersectionObserver((seen) => { if (seen.at(-1).isIntersecting) addCards(); }, { rootMargin: '1500px' });
+function addCards() {
+  $('grid').append(...waiting.splice(0, STEP).map((make) => make()));
+  more.disconnect();
+  if (waiting.length) more.observe($('more'));
+}
+function draw(cards) { waiting = cards; $('grid').replaceChildren(); addCards(); }
+
 function render() {
   mode.draw();
   const groups = groupItems(items);
@@ -127,15 +147,15 @@ function render() {
     $('copy-product').onclick = (e) => copy(e.currentTarget, productUrl(key), 'Ürün linkini kopyala');
     $('copy-all').onclick = (e) => copy(e.currentTarget, group.items.map((i) => i.href).join('\n'), 'Tüm görsel linklerini kopyala');
     list(group?.items ?? []);
-    $('grid').replaceChildren(...shown.map((i) => (mode.on ? mode.card(i.title, [i]) : card(i))));
+    draw(shown.map((i) => () => (mode.on ? mode.card(i.title, [i]) : card(i))));
     $('status').textContent = group ? `${group.items.length} dosya.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : 'Bu linkteki ürün kaldırılmış veya adı değişmiş olabilir.';
     return;
   }
   document.title = SITE;
   const found = groups.filter((g) => (active === 'Tümü' || g.items.some((i) => i.category === active)) && matches(g.items, $('q').value) && (!mode.on || mode.shows(g.items)));
   list(found.flatMap((g) => g.items));
-  $('grid').replaceChildren(...found.map((g) => (mode.on ? mode.card(g.title, g.items) : g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
-  $('status').textContent = found.length ? `${found.length} ürün.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : items.length ? 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.' : 'Kütüphane boş. Görsel yükle ile ilk fotoğrafı ekleyin.';
+  draw(found.map((g) => () => (mode.on ? mode.card(g.title, g.items) : g.items.length > 1 ? groupCard(g) : card(g.items[0]))));
+  $('status').textContent = found.length ? `${found.length.toLocaleString('tr')} ürün.${mode.on ? '' : ' Linki kopyalamak için görsele tıklayın.'}` : items.length ? 'Sonuç bulunamadı. Başka bir ad veya kategori deneyin.' : 'Kütüphane boş. Görsel yükle ile ilk fotoğrafı ekleyin.';
   $('tags').hidden = mode.on;
   $('tags').replaceChildren(...allTags(items).slice(0, 15).map((tag) => {
     const on = $('q').value === tag;
@@ -152,6 +172,7 @@ async function downloadExcel(e) {
   const button = e.currentTarget;
   const label = button.textContent;
   const rows = [...shown];
+  if (rows.length > 500 && !confirm(`${rows.length.toLocaleString('tr')} fotoğraf indirilecek, uzun sürebilir. Önce arama yaparak veya kategori seçerek daraltabilirsiniz. Yine de devam edilsin mi?`)) return;
   button.disabled = true;
   let missing = 0;
   try {
@@ -323,7 +344,8 @@ function setupUpload(config) {
 try {
   const config = await getJson('config.json');
   items = await load(config);
-  $('q').oninput = render;
+  let typing;
+  $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 120); };
   $('excel').onclick = downloadExcel;
   $('back').onclick = onGo(location.pathname);
   addEventListener('popstate', render);

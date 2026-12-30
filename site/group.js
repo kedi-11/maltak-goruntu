@@ -9,8 +9,13 @@ function split(title) {
 // Aynı ürünün fotoğraflarını birleştirir. Sondaki sayı ancak ürünün numarasız hali
 // veya 1 numarası da varsa fotoğraf sırası sayılır; böylece tek başına duran
 // "bonus-15" gibi model numaraları bölünmez.
+const keys = new Map(); // adların sade hali; her aramada yeniden hesaplanmaz
+function keyOf(title) {
+  if (!keys.has(title)) keys.set(title, slug(title) || title);
+  return keys.get(title);
+}
+
 export function groupItems(items) {
-  const keyOf = (title) => slug(title) || title;
   const starts = new Set();
   for (const { title } of items) {
     starts.add(keyOf(title));

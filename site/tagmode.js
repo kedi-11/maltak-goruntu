@@ -12,7 +12,9 @@ export function createTagMode({ api, getItems, render, picture, productUrl, onSi
   const known = () => [...new Set([...knownTags(getItems()), ...extra])];
 
   function drawTags() {
-    $('mode-tags').replaceChildren(...known().map((tag) => {
+    // Artikel kodları da etiket olduğundan yalnızca en çok kullanılanlar ve seçilenler gösterilir.
+    const visible = [...new Set([...known().slice(0, 60), ...extra, ...brush])];
+    $('mode-tags').replaceChildren(...visible.map((tag) => {
       const on = brush.includes(tag);
       const b = el('button', { type: 'button', textContent: tag, ariaPressed: String(on), draggable: true });
       b.onclick = () => { brush = on ? brush.filter((t) => t !== tag) : [...brush, tag]; drawTags(); };

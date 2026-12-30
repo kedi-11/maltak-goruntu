@@ -28,3 +28,10 @@ test('Excel satırları okunur, başlık atlanır', () => {
 test('Excel listesi güvenli biçimde yazılır', () => {
   assert.equal(toCsv([['a"b', '=1+1']]), '\ufeff"a""b";"\'=1+1"');
 });
+test('ad veya etiket değişince arama yeni metne bakar', () => {
+  const i = { title: 'ABC', tags: ['konsol'] };
+  assert.ok(matches([i], 'konsol'));
+  Object.assign(i, { title: 'XYZ', tags: ['profil'] });
+  assert.ok(matches([i], 'xyz profil'));
+  assert.ok(!matches([i], 'konsol'));
+});
